@@ -1,7 +1,9 @@
 # ADS 506 Module 5 - Australian Wines Forecasting Shiny App
 # Time Series Forecasting with TSLM, ETS, and ARIMA
+# Michael Ha
 
 library(shiny)
+library(shinyjs)
 library(fpp3)
 library(plotly)
 library(DT)
@@ -25,7 +27,7 @@ wine_data <- read_csv("AustralianWines.csv", show_col_types = FALSE) |>
                values_to = "Sales") |>
   as_tsibble(index = Month, key = Varietal)
 
-# Helper function for About tab (must be defined before UI)
+# Helper function for About tab 
 includeMarkdown_text <- function() {
   HTML("
     <div style='padding: 20px;'>
@@ -92,6 +94,7 @@ includeMarkdown_text <- function() {
 
 # UI
 ui <- fluidPage(
+  useShinyjs(),
   titlePanel("Australian Wine Sales Forecasting Dashboard"),
   
   sidebarLayout(
@@ -141,7 +144,7 @@ ui <- fluidPage(
       
       checkboxInput("show_decomp",
                     "Show STL Decomposition",
-                    value = FALSE),
+                    value = TRUE),  # Changed to TRUE for checked by default
       
       actionButton("fit_models", 
                    "Fit Models & Forecast",
@@ -208,6 +211,11 @@ ui <- fluidPage(
 # Server
 server <- function(input, output, session) {
   
+  # Auto-fit models on startup (with small delay to ensure inputs are ready)
+  observeEvent(TRUE, {
+    shinyjs::delay(100, click("fit_models"))
+  }, once = TRUE)
+  
   # Reactive: Filtered data
   filtered_data <- reactive({
     req(input$varietal, input$date_range)
@@ -248,7 +256,7 @@ server <- function(input, output, session) {
         model_list$ETS <- ETS(Sales)
       }
       if ("arima" %in% input$models) {
-        model_list$ARIMA <- ARIMA(Sales)
+        model_list$ARIMA <- ARIMA(Sales, stepwise = TRUE, approximation = FALSE)
       }
       
       incProgress(0.5, detail = "Fitting models to data")
@@ -555,7 +563,7 @@ server <- function(input, output, session) {
     fc <- forecasts() |>
       as_tibble() |>
       filter(Month <= yearmonth(min(Month)) + 11) |>
-      select(Varietal, .model, Month, Sales, .mean) |>
+      select(Varietal, .model, Month, .mean) |>  # Remove Sales column - it's a distribution
       rename(Point_Forecast = .mean) |>
       mutate(Month = as.character(Month))  # Convert yearmonth to character for DT
     
